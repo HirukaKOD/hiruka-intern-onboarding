@@ -1,0 +1,112 @@
+<mxfile host="app.diagrams.net">
+  <diagram id="bookswap-c4-l2" name="BookSwap Container">
+    <mxGraphModel dx="2830" dy="676" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="1000" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="member" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#e8e8e8;strokeColor=#555555;" value="&lt;b&gt;Member&lt;/b&gt;&#xa;Neighbour in the building" vertex="1">
+          <mxGeometry height="60" width="200" x="1080" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="mobile" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#cfe8ff;strokeColor=#1f6feb;" value="&lt;b&gt;Mobile app&lt;/b&gt;&#xa;React Native&#xa;Member-facing UI" vertex="1">
+          <mxGeometry height="70" width="200" x="1080" y="180" as="geometry" />
+        </mxCell>
+        <mxCell id="api" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#bfe3c0;strokeColor=#1a7f37;" value="&lt;b&gt;API service&lt;/b&gt;&#xa;Node.js Express · Azure App Service&#xa;REST API, auth check, business logic" vertex="1">
+          <mxGeometry height="80" width="260" x="700" y="360" as="geometry" />
+        </mxCell>
+        <mxCell id="idp" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6dcff;strokeColor=#6639ba;" value="&lt;b&gt;Identity&lt;/b&gt;&#xa;Microsoft Entra External ID&#xa;Authn / issues JWT" vertex="1">
+          <mxGeometry height="70" width="220" x="1220" y="490" as="geometry" />
+        </mxCell>
+        <mxCell id="queue" parent="1" style="shape=cube;whiteSpace=wrap;html=1;fillColor=#ffe3b3;strokeColor=#bc4c00;" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;&lt;b style=&quot;&quot;&gt;Queue&lt;/b&gt;&lt;br&gt;Azure Service Bus&lt;br&gt;Digest + notification jobs&lt;/font&gt;" vertex="1">
+          <mxGeometry height="110" width="220" x="300" y="490" as="geometry" />
+        </mxCell>
+        <mxCell id="worker" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#bfe3c0;strokeColor=#1a7f37;" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;&lt;b style=&quot;&quot;&gt;Notification / Digest worker&lt;/b&gt;&lt;br&gt;Node.js · Azure WebJob&lt;br&gt;Consumes queue, sends notifications&lt;/font&gt;" vertex="1">
+          <mxGeometry height="80" width="260" x="280" y="690" as="geometry" />
+        </mxCell>
+        <mxCell id="sql" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;fillColor=#fff3bf;strokeColor=#9a6700;" value="&lt;b&gt;Database&lt;/b&gt;&#xa;Azure SQL&#xa;System of record" vertex="1">
+          <mxGeometry height="110" width="180" x="-30" y="860" as="geometry" />
+        </mxCell>
+        <mxCell id="email" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e6dcff;strokeColor=#6639ba;" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;&lt;b style=&quot;&quot;&gt;Email&lt;/b&gt;&lt;br&gt;Azure Communication Services&lt;br&gt;Outbound email&lt;/font&gt;" vertex="1">
+          <mxGeometry height="80" width="220" x="300" y="890" as="geometry" />
+        </mxCell>
+        <mxCell id="cache" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;fillColor=#ffd8d8;strokeColor=#b42318;" value="&lt;div&gt;&lt;font style=&quot;font-size: 14px;&quot;&gt;&lt;b style=&quot;&quot;&gt;Cache&lt;/b&gt;&lt;br&gt;Azure Cache for Redis&lt;br&gt;Hot read paths&lt;/font&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="130" width="200" x="590" y="840" as="geometry" />
+        </mxCell>
+        <mxCell id="blob" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;fillColor=#fff3bf;strokeColor=#9a6700;" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;&lt;b style=&quot;&quot;&gt;Object store&lt;/b&gt;&lt;br&gt;Azure Blob Storage&lt;br&gt;Book photos (5 MB)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="125" width="200" x="960" y="830" as="geometry" />
+        </mxCell>
+        <mxCell id="KS-tUJzYXiQe9gz-qQGB-1" edge="1" parent="1" source="member" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#1f6feb;fontColor=#0b3d91;" target="mobile" value="&lt;span style=&quot;font-size: 14px;&quot;&gt;uses the react native app to interact with book swap&lt;/span&gt;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="KS-tUJzYXiQe9gz-qQGB-2" edge="1" parent="1" source="mobile" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#1f6feb;fontColor=#0b3d91;" target="idp" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;app sends the user&#39;s login req to MEEI&lt;/font&gt;">
+          <mxGeometry relative="1" x="-0.7143" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="1180" y="370" />
+              <mxPoint x="1360" y="370" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="KS-tUJzYXiQe9gz-qQGB-3" edge="1" parent="1" source="mobile" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#1f6feb;fontColor=#0b3d91;" target="api" value="&lt;font style=&quot;font-size: 13px;&quot;&gt;The app sends REST API reqs with the JWT token to prove that the member authenticates&lt;/font&gt;">
+          <mxGeometry relative="1" x="0.4936" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="KS-tUJzYXiQe9gz-qQGB-4" edge="1" parent="1" source="api" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#1f6feb;fontColor=#0b3d91;" target="idp" value="&lt;font style=&quot;font-size: 13px;&quot;&gt;The API checks the token to&amp;nbsp;&lt;/font&gt;&lt;div&gt;&lt;font style=&quot;font-size: 13px;&quot;&gt;make sure the user is logged in.&lt;/font&gt;&lt;/div&gt;">
+          <mxGeometry relative="1" x="-0.0019" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="KS-tUJzYXiQe9gz-qQGB-5" edge="1" parent="1" source="api" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#1f6feb;fontColor=#0b3d91;entryX=0;entryY=0.5;entryDx=0;entryDy=0;entryPerimeter=0;exitX=0;exitY=0.125;exitDx=0;exitDy=0;exitPerimeter=0;" target="sql" value="&lt;font style=&quot;font-size: 13px;&quot;&gt;The API reads and saves permanent data such as books,&lt;/font&gt;&lt;div&gt;&lt;font style=&quot;font-size: 13px;&quot;&gt;&amp;nbsp;members, borrow requests and loans.&lt;/font&gt;&lt;/div&gt;">
+          <mxGeometry relative="1" x="-0.3498" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="-90" y="370" />
+              <mxPoint x="-90" y="925" />
+            </Array>
+            <mxPoint x="540" y="400" as="sourcePoint" />
+            <mxPoint x="-90" y="910" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="KS-tUJzYXiQe9gz-qQGB-6" edge="1" parent="1" source="api" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#1f6feb;fontColor=#0b3d91;" target="cache" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;The API checks Redis for&amp;nbsp;&lt;/font&gt;&lt;div&gt;&lt;font style=&quot;font-size: 14px;&quot;&gt;frequently requested data.&lt;/font&gt;&lt;/div&gt;">
+          <mxGeometry relative="1" x="0.3462" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="800.1" y="640.1" />
+              <mxPoint x="680.03" y="640.1" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="KS-tUJzYXiQe9gz-qQGB-7" edge="1" parent="1" source="api" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#1f6feb;fontColor=#0b3d91;" target="blob" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;The API uploads or retrieves book photos&lt;/font&gt;&lt;div&gt;&lt;font style=&quot;font-size: 14px;&quot;&gt;&amp;nbsp;using a secure SAS URL.&lt;/font&gt;&lt;/div&gt;">
+          <mxGeometry relative="1" x="0.6667" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="880.08" y="640.08" />
+              <mxPoint x="1060.08" y="640.08" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="KS-tUJzYXiQe9gz-qQGB-8" edge="1" parent="1" source="worker" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#1f6feb;fontColor=#0b3d91;" target="email" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;The worker sends the email through&lt;/font&gt;&lt;div&gt;&lt;font style=&quot;font-size: 14px;&quot;&gt;&amp;nbsp;Azure Communication Services.&lt;/font&gt;&lt;/div&gt;">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="KS-tUJzYXiQe9gz-qQGB-9" edge="1" parent="1" source="worker" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#1f6feb;fontColor=#0b3d91;" target="sql" value="&lt;font style=&quot;font-size: 13px;&quot;&gt;The worker reads the required member or&amp;nbsp;&lt;/font&gt;&lt;div&gt;&lt;font style=&quot;font-size: 13px;&quot;&gt;book details&amp;nbsp;&lt;/font&gt;&lt;div&gt;&lt;font style=&quot;font-size: 13px;&quot;&gt;and updates the email status.&lt;/font&gt;&lt;/div&gt;&lt;/div&gt;">
+          <mxGeometry relative="1" x="0.6" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="KS-tUJzYXiQe9gz-qQGB-10" edge="1" parent="1" source="api" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;strokeWidth=2;strokeColor=#bc4c00;fontColor=#8a3800;" target="queue" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;For emails and notifications, the API places a job in&amp;nbsp;&lt;/font&gt;&lt;div&gt;&lt;font style=&quot;font-size: 14px;&quot;&gt;the queue and immediately responds to the user.&lt;/font&gt;&lt;/div&gt;">
+          <mxGeometry relative="1" x="0.6841" as="geometry">
+            <mxPoint as="offset" />
+            <Array as="points">
+              <mxPoint x="410" y="400" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="KS-tUJzYXiQe9gz-qQGB-11" edge="1" parent="1" source="queue" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;dashed=1;strokeWidth=2;strokeColor=#bc4c00;fontColor=#8a3800;" target="worker" value="&lt;font style=&quot;font-size: 14px;&quot;&gt;The queue delivers the message to the&amp;nbsp;&lt;/font&gt;&lt;div&gt;&lt;font style=&quot;font-size: 14px;&quot;&gt;Notification and Digest Worker.&lt;/font&gt;&lt;/div&gt;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -1,0 +1,1103 @@
+openapi: 3.1.0
+info:
+  title: BookSwap API
+  version: 0.1.0
+  description: |
+    REST API for BookSwap, a community marketplace that allows members in a
+    Colombo apartment building to list, discover, lend, and borrow books.
+    The API supports catalogue search, borrow-request decisions, loan tracking,
+    private member-safe responses, and direct book-photo uploads to object storage.
+  license:
+    name: Apache 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
+
+servers:
+  - url: https://api.bookswap.local
+    description: Local design and mock environment
+
+tags:
+  - name: Books
+    description: Catalogue listing, search, and book maintenance
+  - name: Borrow Requests
+    description: Borrow requests and owner decisions
+  - name: Loans
+    description: Active, returned, and overdue loan records
+  - name: Photos
+    description: Secure direct-upload requests for book photos
+
+security:
+  - bearerAuth: []
+
+paths:
+  /books:
+    get:
+      tags: [Books]
+      summary: List and search books in the building
+      description: |
+        Returns a paginated catalogue. Members can search by title, author, or ISBN
+        and filter by condition and availability.
+      operationId: listBooks
+      parameters:
+        - $ref: '#/components/parameters/Search'
+        - $ref: '#/components/parameters/BookConditionFilter'
+        - $ref: '#/components/parameters/AvailableFilter'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A paginated page of books
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookPage'
+              examples:
+                firstPage:
+                  value:
+                    requestId: req-7f8c1234
+                    items:
+                      - bookId: 28f0ecba-7e51-4d04-94f0-d80d0938b16a
+                        title: Clean Code
+                        author: Robert C. Martin
+                        isbn: '9780132350884'
+                        condition: GOOD
+                        photoUrl: https://storage.bookswap.local/books/28f0ecba.jpg
+                        available: true
+                        owner:
+                          memberId: c820c090-87b2-4c58-940f-04c36f67cb16
+                          displayName: Nimal
+                        createdAt: '2026-07-23T08:30:00Z'
+                        updatedAt: '2026-07-23T08:30:00Z'
+                    page: 1
+                    pageSize: 20
+                    total: 1
+                    totalPages: 1
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    post:
+      tags: [Books]
+      summary: List a new book
+      description: |
+        Creates a catalogue record after the member has uploaded the optional photo
+        directly to Azure Blob Storage using an upload URL from the photo endpoint.
+      operationId: createBook
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBookRequest'
+            examples:
+              validBook:
+                value:
+                  title: Clean Code
+                  author: Robert C. Martin
+                  isbn: '9780132350884'
+                  condition: GOOD
+                  photoUrl: https://storage.bookswap.local/books/28f0ecba.jpg
+      responses:
+        '201':
+          description: Book listing created
+          headers:
+            Location:
+              description: URL of the newly created book
+              schema:
+                type: string
+                format: uri
+              example: /books/28f0ecba-7e51-4d04-94f0-d80d0938b16a
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /books/{bookId}:
+    parameters:
+      - $ref: '#/components/parameters/BookId'
+
+    get:
+      tags: [Books]
+      summary: Get one book
+      operationId: getBook
+      responses:
+        '200':
+          description: Book details
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+    patch:
+      tags: [Books]
+      summary: Update a book listing
+      description: Only the member who owns the book may update it.
+      operationId: updateBook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateBookRequest'
+            examples:
+              markUnavailable:
+                value:
+                  available: false
+      responses:
+        '200':
+          description: Updated book listing
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /books/{bookId}/borrow-requests:
+    parameters:
+      - $ref: '#/components/parameters/BookId'
+
+    post:
+      tags: [Borrow Requests]
+      summary: Request to borrow a book
+      description: |
+        Creates a pending borrow request and queues a notification for the owner.
+        The request succeeds even if the external email service is unavailable.
+      operationId: createBorrowRequest
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBorrowRequest'
+            examples:
+              withMessage:
+                value:
+                  message: May I borrow this book for two weeks?
+      responses:
+        '201':
+          description: Borrow request created
+          headers:
+            Location:
+              description: URL of the newly created borrow request
+              schema:
+                type: string
+                format: uri
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BorrowRequestResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /books/{bookId}/loans:
+    parameters:
+      - $ref: '#/components/parameters/BookId'
+
+    get:
+      tags: [Loans]
+      summary: List borrower history for a book
+      description: |
+        Returns a paginated loan history. Member responses expose only safe profile
+        fields and never include addresses or phone numbers.
+      operationId: listBookLoans
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A paginated page of loans for the book
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /borrow-requests:
+    get:
+      tags: [Borrow Requests]
+      summary: List the member's sent or received borrow requests
+      operationId: listBorrowRequests
+      parameters:
+        - name: direction
+          in: query
+          description: Whether to show requests sent by or received by the current member
+          required: false
+          schema:
+            type: string
+            enum: [sent, received]
+            default: received
+        - name: status
+          in: query
+          description: Filter by borrow-request status
+          required: false
+          schema:
+            $ref: '#/components/schemas/BorrowRequestStatus'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A paginated page of borrow requests
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BorrowRequestPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /borrow-requests/{requestId}:
+    parameters:
+      - $ref: '#/components/parameters/BorrowRequestId'
+
+    patch:
+      tags: [Borrow Requests]
+      summary: Accept or decline a borrow request
+      description: Only the owner of the requested book may make this decision.
+      operationId: decideBorrowRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DecideBorrowRequest'
+            examples:
+              accept:
+                value:
+                  status: ACCEPTED
+              decline:
+                value:
+                  status: DECLINED
+      responses:
+        '200':
+          description: Borrow request decision recorded
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BorrowRequestResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /loans:
+    get:
+      tags: [Loans]
+      summary: List the current member's loans
+      operationId: listLoans
+      parameters:
+        - name: role
+          in: query
+          description: Whether the current member is the borrower or owner
+          required: false
+          schema:
+            type: string
+            enum: [borrower, owner]
+            default: borrower
+        - name: status
+          in: query
+          description: Filter by loan status
+          required: false
+          schema:
+            $ref: '#/components/schemas/LoanStatus'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A paginated page of loans
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /loans/{loanId}:
+    parameters:
+      - $ref: '#/components/parameters/LoanId'
+
+    patch:
+      tags: [Loans]
+      summary: Mark a loan returned
+      description: Updates an active or overdue loan to RETURNED.
+      operationId: markLoanReturned
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateLoanRequest'
+            examples:
+              returned:
+                value:
+                  status: RETURNED
+      responses:
+        '200':
+          description: Loan marked as returned
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoanResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+  /book-photo-upload-requests:
+    post:
+      tags: [Photos]
+      summary: Request a secure URL for uploading a book photo
+      description: |
+        Returns a short-lived upload URL so the client uploads the JPEG or PNG
+        directly to Azure Blob Storage. The image is never sent to the application database.
+      operationId: createBookPhotoUploadRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PhotoUploadRequest'
+            examples:
+              jpegPhoto:
+                value:
+                  fileName: clean-code.jpg
+                  contentType: image/jpeg
+                  fileSizeBytes: 2500000
+      responses:
+        '201':
+          description: Short-lived photo upload details created
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PhotoUploadResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          description: Photo is larger than 5 MB
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                requestId: req-7f8c1234
+                code: PHOTO_TOO_LARGE
+                message: Book photos must not exceed 5 MB.
+        '415':
+          description: Only JPEG and PNG photos are supported
+          headers:
+            X-Request-Id:
+              $ref: '#/components/headers/RequestId'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                requestId: req-7f8c1234
+                code: UNSUPPORTED_MEDIA_TYPE
+                message: Use image/jpeg or image/png.
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Microsoft Entra External ID JWT supplied in the Authorization header
+
+  headers:
+    RequestId:
+      description: Unique ID used to correlate the response with API and worker logs
+      schema:
+        type: string
+      example: req-7f8c1234
+
+  parameters:
+    BookId:
+      name: bookId
+      in: path
+      required: true
+      description: Unique ID of the book
+      schema:
+        type: string
+        format: uuid
+
+    BorrowRequestId:
+      name: requestId
+      in: path
+      required: true
+      description: Unique ID of the borrow request
+      schema:
+        type: string
+        format: uuid
+
+    LoanId:
+      name: loanId
+      in: path
+      required: true
+      description: Unique ID of the loan
+      schema:
+        type: string
+        format: uuid
+
+    Search:
+      name: search
+      in: query
+      required: false
+      description: Case-insensitive search across title, author, and ISBN
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 100
+      example: clean code
+
+    BookConditionFilter:
+      name: condition
+      in: query
+      required: false
+      description: Filter books by condition
+      schema:
+        $ref: '#/components/schemas/BookCondition'
+
+    AvailableFilter:
+      name: available
+      in: query
+      required: false
+      description: Filter by whether the book is currently available to borrow
+      schema:
+        type: boolean
+
+    Page:
+      name: page
+      in: query
+      required: false
+      description: One-based page number
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+
+    PageSize:
+      name: pageSize
+      in: query
+      required: false
+      description: Number of items per page
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Unique client-generated key that prevents accidental duplicate creation
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 100
+      example: 8853ed5e-922a-43b1-81e7-42012b79674a
+
+  responses:
+    BadRequest:
+      description: Request syntax or query parameters are invalid
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            requestId: req-7f8c1234
+            code: BAD_REQUEST
+            message: One or more request values are invalid.
+
+    Unauthorized:
+      description: Authorization token is missing, invalid, or expired
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            requestId: req-7f8c1234
+            code: UNAUTHORIZED
+            message: A valid bearer token is required.
+
+    Forbidden:
+      description: The authenticated member is not allowed to perform this action
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            requestId: req-7f8c1234
+            code: FORBIDDEN
+            message: You do not have permission to perform this action.
+
+    NotFound:
+      description: The requested resource does not exist
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            requestId: req-7f8c1234
+            code: NOT_FOUND
+            message: The requested resource was not found.
+
+    Conflict:
+      description: The request conflicts with the current state of the resource
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            requestId: req-7f8c1234
+            code: CONFLICT
+            message: The book is currently unavailable or the request has already been processed.
+
+    UnprocessableEntity:
+      description: The JSON is valid but fails a validation or business rule
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            requestId: req-7f8c1234
+            code: VALIDATION_ERROR
+            message: The request could not be processed.
+            details:
+              - field: title
+                issue: Title is required.
+
+    InternalServerError:
+      description: An unexpected server error occurred
+      headers:
+        X-Request-Id:
+          $ref: '#/components/headers/RequestId'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            requestId: req-7f8c1234
+            code: INTERNAL_SERVER_ERROR
+            message: An unexpected error occurred.
+
+  schemas:
+    SafeMember:
+      type: object
+      description: Privacy-safe member information; address and phone number are never exposed
+      required: [memberId, displayName]
+      additionalProperties: false
+      properties:
+        memberId:
+          type: string
+          format: uuid
+        displayName:
+          type: string
+          minLength: 1
+          maxLength: 80
+
+    BookCondition:
+      type: string
+      enum: [NEW, LIKE_NEW, GOOD, FAIR, POOR]
+
+    Book:
+      type: object
+      required:
+        - bookId
+        - title
+        - author
+        - condition
+        - available
+        - owner
+        - createdAt
+        - updatedAt
+      additionalProperties: false
+      properties:
+        bookId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        author:
+          type: string
+          minLength: 1
+          maxLength: 160
+        isbn:
+          type: string
+          minLength: 10
+          maxLength: 17
+          pattern: '^[0-9Xx-]+$'
+        condition:
+          $ref: '#/components/schemas/BookCondition'
+        photoUrl:
+          type: string
+          format: uri
+          description: URL of the image stored in Azure Blob Storage
+        available:
+          type: boolean
+        owner:
+          $ref: '#/components/schemas/SafeMember'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CreateBookRequest:
+      type: object
+      required: [title, author, condition]
+      minProperties: 3
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        author:
+          type: string
+          minLength: 1
+          maxLength: 160
+        isbn:
+          type: string
+          minLength: 10
+          maxLength: 17
+          pattern: '^[0-9Xx-]+$'
+        condition:
+          $ref: '#/components/schemas/BookCondition'
+        photoUrl:
+          type: string
+          format: uri
+          description: Blob Storage URL returned after the direct photo upload
+        available:
+          type: boolean
+          default: true
+
+    UpdateBookRequest:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        author:
+          type: string
+          minLength: 1
+          maxLength: 160
+        isbn:
+          type: string
+          minLength: 10
+          maxLength: 17
+          pattern: '^[0-9Xx-]+$'
+        condition:
+          $ref: '#/components/schemas/BookCondition'
+        photoUrl:
+          type: string
+          format: uri
+        available:
+          type: boolean
+
+    BorrowRequestStatus:
+      type: string
+      enum: [PENDING, ACCEPTED, DECLINED, CANCELLED]
+
+    CreateBorrowRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        message:
+          type: string
+          maxLength: 500
+
+    DecideBorrowRequest:
+      type: object
+      required: [status]
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum: [ACCEPTED, DECLINED]
+
+    BorrowRequest:
+      type: object
+      required:
+        - requestId
+        - book
+        - borrower
+        - status
+        - createdAt
+        - updatedAt
+      additionalProperties: false
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        book:
+          $ref: '#/components/schemas/BookSummary'
+        borrower:
+          $ref: '#/components/schemas/SafeMember'
+        message:
+          type: string
+          maxLength: 500
+        status:
+          $ref: '#/components/schemas/BorrowRequestStatus'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    LoanStatus:
+      type: string
+      enum: [OUT, RETURNED, OVERDUE]
+
+    Loan:
+      type: object
+      required:
+        - loanId
+        - book
+        - borrower
+        - owner
+        - status
+        - borrowedAt
+        - dueAt
+      additionalProperties: false
+      properties:
+        loanId:
+          type: string
+          format: uuid
+        book:
+          $ref: '#/components/schemas/BookSummary'
+        borrower:
+          $ref: '#/components/schemas/SafeMember'
+        owner:
+          $ref: '#/components/schemas/SafeMember'
+        status:
+          $ref: '#/components/schemas/LoanStatus'
+        borrowedAt:
+          type: string
+          format: date-time
+        dueAt:
+          type: string
+          format: date-time
+          description: Thirty days after the book was borrowed
+        returnedAt:
+          type: string
+          format: date-time
+
+    UpdateLoanRequest:
+      type: object
+      required: [status]
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          const: RETURNED
+
+    BookSummary:
+      type: object
+      required: [bookId, title, author]
+      additionalProperties: false
+      properties:
+        bookId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        author:
+          type: string
+        photoUrl:
+          type: string
+          format: uri
+
+    PaginationFields:
+      type: object
+      required: [page, pageSize, total, totalPages]
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        pageSize:
+          type: integer
+          minimum: 1
+          maximum: 100
+        total:
+          type: integer
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+
+    BookPage:
+      allOf:
+        - $ref: '#/components/schemas/PaginationFields'
+        - type: object
+          required: [requestId, items]
+          properties:
+            requestId:
+              type: string
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Book'
+
+    BorrowRequestPage:
+      allOf:
+        - $ref: '#/components/schemas/PaginationFields'
+        - type: object
+          required: [requestId, items]
+          properties:
+            requestId:
+              type: string
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/BorrowRequest'
+
+    LoanPage:
+      allOf:
+        - $ref: '#/components/schemas/PaginationFields'
+        - type: object
+          required: [requestId, items]
+          properties:
+            requestId:
+              type: string
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/Loan'
+
+    BookResponse:
+      type: object
+      required: [requestId, data]
+      additionalProperties: false
+      properties:
+        requestId:
+          type: string
+        data:
+          $ref: '#/components/schemas/Book'
+
+    BorrowRequestResponse:
+      type: object
+      required: [requestId, data]
+      additionalProperties: false
+      properties:
+        requestId:
+          type: string
+        data:
+          $ref: '#/components/schemas/BorrowRequest'
+
+    LoanResponse:
+      type: object
+      required: [requestId, data]
+      additionalProperties: false
+      properties:
+        requestId:
+          type: string
+        data:
+          $ref: '#/components/schemas/Loan'
+
+    PhotoUploadRequest:
+      type: object
+      required: [fileName, contentType, fileSizeBytes]
+      additionalProperties: false
+      properties:
+        fileName:
+          type: string
+          minLength: 1
+          maxLength: 255
+        contentType:
+          type: string
+          enum: [image/jpeg, image/png]
+        fileSizeBytes:
+          type: integer
+          minimum: 1
+          maximum: 5242880
+          description: Maximum allowed size is 5 MB
+
+    PhotoUploadResponse:
+      type: object
+      required: [requestId, uploadUrl, photoUrl, expiresAt]
+      additionalProperties: false
+      properties:
+        requestId:
+          type: string
+        uploadUrl:
+          type: string
+          format: uri
+          description: Short-lived signed Azure Blob Storage upload URL
+        photoUrl:
+          type: string
+          format: uri
+          description: Permanent URL saved with the book after a successful upload
+        expiresAt:
+          type: string
+          format: date-time
+
+    ValidationDetail:
+      type: object
+      required: [issue]
+      additionalProperties: false
+      properties:
+        field:
+          type: string
+        issue:
+          type: string
+
+    ErrorResponse:
+      type: object
+      required: [requestId, code, message]
+      additionalProperties: false
+      properties:
+        requestId:
+          type: string
+        code:
+          type: string
+        message:
+          type: string
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/ValidationDetail'
