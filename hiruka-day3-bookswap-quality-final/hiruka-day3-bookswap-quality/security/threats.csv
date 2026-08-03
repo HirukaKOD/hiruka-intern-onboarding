@@ -1,0 +1,10 @@
+id,category,finding,owasp_ref,severity,exploit_example,mitigation,owner
+T1,Authz/BOLA,"PATCH/DELETE /books/{bookId} and PATCH /loans/{loanId} do not verify object ownership",API1:2023,High,"PATCH /books/{othersBookId} with a valid but non-owner JWT",Compare object owner/borrower to jwt.sub; return 403 on mismatch; add authz tests,Backend lead
+T2,PII,"Request bodies and Authorization headers may be captured in App Insights / Azure Monitor Logs",API3/API8,High,"Full JWT and member email appear in traces table",Telemetry initializer strips Authorization+bodies; log memberId only,Platform/SRE
+T3,Rate limit,"POST /books/{bookId}/borrow-requests has no throttle",API4:2023,High,"Script sends 10k borrow requests with one token",Front Door WAF rate-limit + per-member quota 20/hour; return 429,Platform/SRE
+T4,Authn,"Token expiry <=1h is policy not enforced; alg:none / no-exp not explicitly rejected",API2:2023,Medium,"Forged token with alg:none or no exp accepted",Validate signature+exp+nbf; reject alg:none; Entra lifetime 60m,Backend lead
+T5,Authn,"/health not defined as the single public (security:[]) exception",API2:2023,Low,"Ambiguity leads to a protected health check or an accidentally-open endpoint",Define /health with security:[]; all else inherits bearerAuth,Backend lead
+T6,Injection,"search free-text could flow into a LIKE query if not parameterised",API8:2023,Medium,"search=%27 OR 1=1 -- style payload",Parameterised queries/ORM; validate maxLength 200,Backend lead
+T7,Secrets,"Connection strings/keys risk living outside Key Vault",API2/API8,Medium,".env with SQL connection string committed",Azure Key Vault + managed identity; gitleaks in CI,Platform/SRE
+T8,Transport,"HTTPS-only + HSTS + min TLS 1.2 not proven at Front Door",API2:2023,Medium,"Downgrade / plaintext interception",Front Door HTTPS-only redirect, HSTS, TLS>=1.2; App Service HTTPS Only,Platform/SRE
+T9,Headers,"CSP and X-Content-Type-Options headers not set (ZAP baseline)",API8:2023,Low,"Passive ZAP baseline flags missing headers",Add CSP, X-Content-Type-Options nosniff, HSTS at Front Door,Platform/SRE

@@ -1,0 +1,137 @@
+# BookSwap alert rules — maps every SLO (S1..S8) to a protecting alert.
+# Modelled as Azure Monitor scheduled-query / metric alerts.
+version: 0.1
+defaults:
+  action_groups:
+    pager: bookswap-oncall-pagerduty
+    teams: bookswap-alerts-teams
+  evaluation_frequency: 1m
+
+alerts:
+  - name: search-slo-burn
+    protects_slo: S1
+    type: scheduled_query
+    source: application_insights
+    query: >
+      requests
+      | where name == "GET /books"
+      | summarize good = countif(success == true and duration < 800), total = count()
+      | extend ratio = 100.0 * good / total
+      | where ratio < 99
+    window: 5m
+    severity: Sev2
+    notify: [pager, teams]
+    runbook: reliability/runbook.md#failure-2
+
+  - name: listings-write-down
+    protects_slo: [S3, S7]
+    type: scheduled_query
+    source: application_insights
+    query: >
+      requests
+      | where name == "POST /books"
+      | summarize err = 100.0*countif(toint(resultCode) >= 500)/count()
+      | where err > 1
+    window: 3m
+    severity: Sev1
+    notify: [pager]        # must page on-call within 3 minutes (NFR N7)
+    runbook: reliability/runbook.md#failure-1
+
+  - name: sql-dependency-failing
+    protects_slo: [S3, S7]
+    type: scheduled_query
+    source: application_insights
+    query: >
+      dependencies
+      | where type == "SQL"
+      | summarize err = 100.0*countif(success == false)/count()
+      | where err > 10
+    window: 2m
+    severity: Sev1
+    notify: [pager, teams]
+    runbook: reliability/runbook.md#failure-1
+
+  - name: redis-dependency-down
+    protects_slo: [S1, S2]
+    type: scheduled_query
+    source: application_insights
+    query: >
+      dependencies
+      | where target contains "redis"
+      | summarize err = 100.0*countif(success == false)/count()
+      | where err > 50
+    window: 1m
+    severity: Sev2
+    notify: [teams]
+    runbook: reliability/runbook.md#failure-2
+
+  - name: traffic-spike
+    protects_slo: [S1, S3]
+    type: metric
+    source: app_service
+    metric: CpuPercentage
+    aggregation: Average
+    operator: GreaterThan
+    threshold: 70
+    window: 5m
+    severity: Sev2
+    notify: [pager, teams]
+    runbook: reliability/runbook.md#failure-3
+
+  - name: queue-backlog
+    protects_slo: S4
+    type: metric
+    source: service_bus
+    metric: ActiveMessageCount
+    aggregation: Average
+    operator: GreaterThan
+    threshold: 5000
+    window: 5m
+    severity: Sev3
+    notify: [teams]
+    runbook: reliability/runbook.md#failure-3
+
+  - name: auth-bypass
+    protects_slo: S5
+    type: scheduled_query
+    source: application_insights
+    query: >
+      requests
+      | where name !in ("GET /health")
+      | where tostring(customDimensions.auth_validated) == "false"
+      | where toint(resultCode) < 400
+      | summarize breaches = count()
+      | where breaches > 0
+    window: 5m
+    severity: Sev1
+    notify: [pager]
+    runbook: security/review.md
+
+  - name: token-lifetime-drift
+    protects_slo: S6
+    type: scheduled_query
+    source: application_insights
+    query: >
+      customMetrics
+      | where name == "token.ttl.seconds"
+      | summarize maxttl = max(value)
+      | where maxttl > 3600
+    window: 60m
+    severity: Sev3
+    notify: [teams]
+    runbook: security/review.md
+
+  - name: audit-gap
+    protects_slo: S8
+    type: scheduled_query
+    source: azure_monitor_logs
+    query: >
+      AppEvents
+      | where Name in ("loan.created", "loan.returned", "auth.failed")
+      | where isempty(tostring(Properties.requestId)) or isempty(tostring(Properties.memberId))
+      | summarize gaps = count()
+      | where gaps > 0
+    window: 15m
+    severity: Sev3
+    notify: [teams]
+    runbook: security/review.md
